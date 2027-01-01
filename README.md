@@ -19,7 +19,7 @@ It also works on phones.
 
 ## Try it
 
-You need Node.js 20.19 or newer.
+You need Node.js 20.19 or newer, or 22.12 or newer. With an older version the install seems to work, but the website does not start.
 
 ```bash
 npm install
