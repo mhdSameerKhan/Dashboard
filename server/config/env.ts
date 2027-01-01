@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 
 // Load .env from project root
-dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env'), quiet: true });
 
 // ─── Environment Configuration ────────────────────────────────────────────────
 
@@ -12,7 +12,7 @@ export const env = {
   PORT: parseInt(process.env.PORT || '3000', 10),
 
   // Database
-  MONGODB_URI: process.env.MONGODB_URI || 'mongodb://localhost:27017/crm',
+  MONGODB_URI: process.env.MONGODB_URI || 'mongodb://localhost:27017/dashboard',
 
   // JWT — Access Token (short-lived)
   JWT_SECRET: process.env.JWT_SECRET || 'default-secret-change-me',
@@ -33,3 +33,8 @@ export const env = {
     return this.NODE_ENV === 'production';
   },
 } as const;
+
+// The fallback secrets above are public, so a live server must bring its own.
+if (env.isProd && (!process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET)) {
+  throw new Error('Set JWT_SECRET and JWT_REFRESH_SECRET before running in production.');
+}

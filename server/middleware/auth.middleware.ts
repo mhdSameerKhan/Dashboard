@@ -29,8 +29,8 @@ export async function authenticate(
     }
 
     const user = await User.findById(decoded.userId).select('-password');
-    if (!user) {
-      throw ApiError.unauthorized('User not found');
+    if (!user || !user.isActive) {
+      throw ApiError.unauthorized('This account is not available');
     }
 
     req.user = user;
@@ -43,41 +43,8 @@ export async function authenticate(
     } else if (error instanceof jwt.JsonWebTokenError) {
       next(ApiError.unauthorized('Invalid token'));
     } else {
-      next(ApiError.unauthorized('Authentication failed'));
+      next(error); // for example, the database is not reachable
     }
-  }
-}
-
-// ─── Optional Authentication Middleware ───────────────────────────────────────
-// Like authenticate, but doesn't fail if no token is present.
-// Used for endpoints that work with or without authentication (e.g. logout).
-
-export async function optionalAuthenticate(
-  req: AuthRequest,
-  _res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader?.startsWith('Bearer ')) {
-      return next(); // No token — continue without user
-    }
-
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, env.JWT_SECRET) as JwtPayload;
-
-    if (decoded.type === 'access') {
-      const user = await User.findById(decoded.userId).select('-password');
-      if (user) {
-        req.user = user;
-      }
-    }
-
-    next();
-  } catch {
-    // Token is invalid/expired — continue without user
-    next();
   }
 }
 
@@ -103,7 +70,7 @@ export function authorize(...roles: UserRole[]) {
 // Must be used after authenticate.
 //
 // Usage:
-//   router.delete('/contacts/:id', authenticate, requirePermission('contacts:delete'), handler);
+//   router.delete('/customers/:id', authenticate, requirePermission('customers:delete'), handler);
 //   router.get('/analytics', authenticate, requirePermission('analytics:view'), handler);
 
 export function requirePermission(...requiredPermissions: Permission[]) {
@@ -119,14 +86,10 @@ export function requirePermission(...requiredPermissions: Permission[]) {
       throw ApiError.forbidden('Unknown role');
     }
 
-    const hasAll = requiredPermissions.every((perm) =>
-      rolePermissions.includes(perm)
-    );
+    const hasAll = requiredPermissions.every((perm) => rolePermissions.includes(perm));
 
     if (!hasAll) {
-      throw ApiError.forbidden(
-        `Missing required permission(s): ${requiredPermissions.join(', ')}`
-      );
+      throw ApiError.forbidden(`Missing required permission(s): ${requiredPermissions.join(', ')}`);
     }
 
     next();

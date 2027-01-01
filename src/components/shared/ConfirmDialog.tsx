@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -8,46 +9,52 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { toast } from '@/lib/toast';
 
 interface ConfirmDialogProps {
-  trigger: ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
-  variant?: 'default' | 'destructive';
-  onConfirm: () => void;
+  confirmLabel: string;
+  /** The dialog closes when this is done and stays open when it fails. */
+  onConfirm: () => Promise<void>;
 }
 
 export function ConfirmDialog({
-  trigger,
+  open,
+  onOpenChange,
   title,
   description,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
-  variant = 'default',
+  confirmLabel,
   onConfirm,
 }: ConfirmDialogProps) {
+  const [isBusy, setIsBusy] = useState(false);
+
+  const confirm = async () => {
+    setIsBusy(true);
+    try {
+      await onConfirm();
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   return (
-    <AlertDialog>
-      <AlertDialogTrigger render={trigger as React.JSX.Element} />
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={onConfirm}
-            className={
-              variant === 'destructive'
-                ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-                : undefined
-            }
-          >
+          <AlertDialogCancel disabled={isBusy}>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={confirm} disabled={isBusy}>
+            {isBusy && <Loader2 className="animate-spin" />}
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

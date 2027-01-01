@@ -2,6 +2,7 @@ import mongoose, { Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import type { IUser } from '../types/index.js';
 import { BCRYPT_SALT_ROUNDS, USER_ROLES } from '../constants/index.js';
+import { jsonOptions } from '../utils/jsonOptions.js';
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -40,7 +41,7 @@ const userSchema = new Schema<IUser>(
     role: {
       type: String,
       enum: Object.values(USER_ROLES),
-      default: USER_ROLES.SALES_AGENT,
+      default: USER_ROLES.MEMBER,
     },
     isActive: {
       type: Boolean,
@@ -67,20 +68,16 @@ const userSchema = new Schema<IUser>(
 
 // ─── Pre-save Hook: Hash Password ─────────────────────────────────────────────
 
-userSchema.pre('save', async function (next) {
+userSchema.pre('save', async function () {
   // Only hash if password was modified
-  if (!this.isModified('password')) return next();
+  if (!this.isModified('password')) return;
 
-  const salt = await bcrypt.genSalt(BCRYPT_SALT_ROUNDS);
-  this.password = await bcrypt.hash(this.password, salt);
-  next();
+  this.password = await bcrypt.hash(this.password, BCRYPT_SALT_ROUNDS);
 });
 
 // ─── Instance Methods ─────────────────────────────────────────────────────────
 
-userSchema.methods.comparePassword = async function (
-  candidatePassword: string
-): Promise<boolean> {
+userSchema.methods.comparePassword = async function (candidatePassword: string): Promise<boolean> {
   return bcrypt.compare(candidatePassword, this.password);
 };
 
@@ -88,16 +85,14 @@ userSchema.methods.comparePassword = async function (
 // Remove sensitive fields from JSON output (defense in depth)
 
 userSchema.set('toJSON', {
-  virtuals: true,
-  transform: (_doc, ret) => {
-    ret.id = ret._id;
-    delete ret._id;
-    delete ret.__v;
-    delete ret.password;
-    delete ret.refreshTokens;
-    delete ret.passwordResetToken;
-    delete ret.passwordResetExpires;
-    return ret;
+  ...jsonOptions,
+  transform: (doc: unknown, ret: object) => {
+    const json = jsonOptions.transform(doc, ret);
+    delete json.password;
+    delete json.refreshTokens;
+    delete json.passwordResetToken;
+    delete json.passwordResetExpires;
+    return json;
   },
 });
 

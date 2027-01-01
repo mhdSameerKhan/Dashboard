@@ -1,306 +1,158 @@
-import { User } from '../models/User.model.js';
-import { Activity } from '../models/Activity.model.js';
+import { Customer, CUSTOMER_STATUSES } from '../models/Customer.model.js';
+import { Order } from '../models/Order.model.js';
 import { Task } from '../models/Task.model.js';
+import { change, lastFullMonths, startOfMonth } from '../../shared/months.js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+const DAY = 24 * 60 * 60 * 1000;
+const OPEN_TASKS = { status: { $ne: 'completed' as const } };
 
-export interface DashboardStats {
-  totalCustomers: number;
-  totalCustomersTrend: number;   // % change vs. last period
-  activeLeads: number;
-  activeLeadsTrend: number;
-  revenue: number;
-  revenueTrend: number;
-  pendingTasks: number;
-  pendingTasksTrend: number;
-  conversionRate: number;
-  conversionRateTrend: number;
+interface Range {
+  from: Date;
+  to: Date;
 }
 
-export interface MonthlyRevenuePoint {
-  name: string; // "Jan", "Feb", etc.
-  value: number;
+const within = ({ from, to }: Range) => ({ createdAt: { $gte: from, $lt: to } });
+const byMonth = { $dateToString: { format: '%Y-%m', date: '$createdAt' } };
+
+/** Only paid orders count as revenue. */
+async function paidOrders(range: Range) {
+  const [total] = await Order.aggregate<{ revenue: number; orders: number }>([
+    { $match: { status: 'paid', ...within(range) } },
+    { $group: { _id: null, revenue: { $sum: '$amount' }, orders: { $sum: 1 } } },
+  ]);
+  return { revenue: total?.revenue ?? 0, orders: total?.orders ?? 0 };
 }
 
-export interface UsersByRolePoint {
-  name: string;
-  value: number;
+const newCustomers = (range: Range) => Customer.countDocuments(within(range));
+
+async function paidOrdersByMonth(range: Range) {
+  const rows = await Order.aggregate<{ _id: string; revenue: number; orders: number }>([
+    { $match: { status: 'paid', ...within(range) } },
+    { $group: { _id: byMonth, revenue: { $sum: '$amount' }, orders: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map((row) => [row._id, row]));
 }
 
-export interface ActivityItem {
-  id: string;
-  type: string;
-  actor: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    avatarUrl?: string;
-  };
-  message: string;
-  target: string;
-  createdAt: string;
-}
+// ─── Dashboard ────────────────────────────────────────────────────────────────
 
-export interface UpcomingTask {
-  id: string;
-  title: string;
-  priority: string;
-  status: string;
-  dueDate: string | null;
-}
-
-export interface DashboardData {
-  stats: DashboardStats;
-  revenueByMonth: MonthlyRevenuePoint[];
-  usersByRole: UsersByRolePoint[];
-  recentActivity: ActivityItem[];
-  upcomingTasks: UpcomingTask[];
-}
-
-// ─── Helper ───────────────────────────────────────────────────────────────────
-
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-                     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function trendPercent(current: number, previous: number): number {
-  if (previous === 0) return current > 0 ? 100 : 0;
-  return Math.round(((current - previous) / previous) * 100 * 10) / 10;
-}
-
-// ─── Dashboard Stats ──────────────────────────────────────────────────────────
-
-export async function getDashboardStats(): Promise<DashboardStats> {
-  const now = new Date();
-
-  // Current period: this calendar month
-  const currentPeriodStart = new Date(now.getFullYear(), now.getMonth(), 1);
-
-  // Previous period: last calendar month
-  const prevPeriodStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevPeriodEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-
-  // ── Run all aggregations in parallel ────────────────────────────────────────
+/** The numbers compare the last 30 days with the 30 days before them. */
+export async function getDashboard(now = new Date()) {
+  const current = { from: new Date(now.getTime() - 30 * DAY), to: now };
+  const previous = { from: new Date(now.getTime() - 60 * DAY), to: current.from };
+  const months = lastFullMonths(12, now);
 
   const [
-    totalCustomers,
-    prevTotalCustomers,
-    activeUsers,         // "leads" = active non-admin users
-    prevActiveUsers,
-    pendingTasks,
-    prevPendingTasks,
-    completedTasks,
-    totalTasks,
-    prevCompletedTasks,
-    prevTotalTasks,
-  ] = await Promise.all([
-    // Total customers (active users)
-    User.countDocuments({ isActive: true }),
-
-    // Previous period customers
-    User.countDocuments({ isActive: true, createdAt: { $lt: currentPeriodStart } }),
-
-    // Active leads (active users created this month — represent new acquisitions)
-    User.countDocuments({ isActive: true, createdAt: { $gte: currentPeriodStart } }),
-
-    // Previous period leads
-    User.countDocuments({
-      isActive: true,
-      createdAt: { $gte: prevPeriodStart, $lte: prevPeriodEnd },
-    }),
-
-    // Pending tasks
-    Task.countDocuments({ status: { $in: ['pending', 'in_progress'] } }),
-
-    // Previous period pending tasks
-    Task.countDocuments({
-      status: { $in: ['pending', 'in_progress'] },
-      createdAt: { $lt: currentPeriodStart },
-    }),
-
-    // Completed tasks this period (for conversion rate calc)
-    Task.countDocuments({ status: 'completed', updatedAt: { $gte: currentPeriodStart } }),
-
-    // Total tasks this period (for conversion rate)
-    Task.countDocuments({ createdAt: { $gte: currentPeriodStart } }),
-
-    // Previous period completed tasks
-    Task.countDocuments({
-      status: 'completed',
-      updatedAt: { $gte: prevPeriodStart, $lte: prevPeriodEnd },
-    }),
-
-    // Previous period total tasks
-    Task.countDocuments({
-      createdAt: { $gte: prevPeriodStart, $lte: prevPeriodEnd },
-    }),
-  ]);
-
-  // Revenue: aggregate from activity logs (deal_closed events store revenue in metadata)
-  const [currentRevenue, prevRevenue] = await Promise.all([
-    Activity.aggregate([
-      { $match: { type: 'deal_closed', createdAt: { $gte: currentPeriodStart } } },
-      { $group: { _id: null, total: { $sum: '$metadata.amount' } } },
-    ]),
-    Activity.aggregate([
-      {
-        $match: {
-          type: 'deal_closed',
-          createdAt: { $gte: prevPeriodStart, $lte: prevPeriodEnd },
-        },
-      },
-      { $group: { _id: null, total: { $sum: '$metadata.amount' } } },
-    ]),
-  ]);
-
-  const revenueNow = currentRevenue[0]?.total ?? 0;
-  const revenuePrev = prevRevenue[0]?.total ?? 0;
-
-  const conversionRate =
-    totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 1000) / 10 : 0;
-  const prevConversionRate =
-    prevTotalTasks > 0
-      ? Math.round((prevCompletedTasks / prevTotalTasks) * 1000) / 10
-      : 0;
-
-  return {
-    totalCustomers,
-    totalCustomersTrend: trendPercent(totalCustomers, prevTotalCustomers),
-    activeLeads: activeUsers,
-    activeLeadsTrend: trendPercent(activeUsers, prevActiveUsers),
-    revenue: revenueNow,
-    revenueTrend: trendPercent(revenueNow, revenuePrev),
-    pendingTasks,
-    pendingTasksTrend: trendPercent(pendingTasks, prevPendingTasks),
-    conversionRate,
-    conversionRateTrend: trendPercent(conversionRate, prevConversionRate),
-  };
-}
-
-// ─── Revenue by Month (last 12 months) ────────────────────────────────────────
-
-export async function getRevenueByMonth(): Promise<MonthlyRevenuePoint[]> {
-  const twelveMonthsAgo = new Date();
-  twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
-  twelveMonthsAgo.setDate(1);
-  twelveMonthsAgo.setHours(0, 0, 0, 0);
-
-  const result = await Activity.aggregate([
-    {
-      $match: {
-        type: 'deal_closed',
-        createdAt: { $gte: twelveMonthsAgo },
-      },
-    },
-    {
-      $group: {
-        _id: {
-          year: { $year: '$createdAt' },
-          month: { $month: '$createdAt' },
-        },
-        total: { $sum: '$metadata.amount' },
-      },
-    },
-    { $sort: { '_id.year': 1, '_id.month': 1 } },
-  ]);
-
-  // Build a full 12-month series, filling 0 for months with no data
-  const now = new Date();
-  const months: MonthlyRevenuePoint[] = [];
-
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const year = d.getFullYear();
-    const month = d.getMonth() + 1; // 1-indexed
-    const found = result.find((r) => r._id.year === year && r._id.month === month);
-    months.push({
-      name: MONTH_NAMES[month - 1],
-      value: found?.total ?? 0,
-    });
-  }
-
-  return months;
-}
-
-// ─── Users by Role ────────────────────────────────────────────────────────────
-
-export async function getUsersByRole(): Promise<UsersByRolePoint[]> {
-  const result = await User.aggregate([
-    { $match: { isActive: true } },
-    { $group: { _id: '$role', count: { $sum: 1 } } },
-    { $sort: { count: -1 } },
-  ]);
-
-  const ROLE_LABELS: Record<string, string> = {
-    admin: 'Admin',
-    sales_manager: 'Sales Manager',
-    sales_agent: 'Sales Agent',
-  };
-
-  return result.map((r) => ({
-    name: ROLE_LABELS[r._id] ?? r._id,
-    value: r.count,
-  }));
-}
-
-// ─── Recent Activity ──────────────────────────────────────────────────────────
-
-export async function getRecentActivity(limit = 10): Promise<ActivityItem[]> {
-  const activities = await Activity.find()
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .lean();
-
-  return activities.map((a) => ({
-    id: a._id.toString(),
-    type: a.type,
-    actor: a.actor,
-    message: a.message,
-    target: a.target,
-    createdAt: a.createdAt.toISOString(),
-  }));
-}
-
-// ─── Upcoming Tasks ───────────────────────────────────────────────────────────
-
-export async function getUpcomingTasks(userId: string, limit = 5): Promise<UpcomingTask[]> {
-  const now = new Date();
-
-  // Fetch tasks assigned to this user OR created by this user that are pending/in-progress
-  const tasks = await Task.find({
-    status: { $in: ['pending', 'in_progress'] },
-    $or: [{ assignedTo: userId }, { createdBy: userId }],
-    $or: [{ dueDate: { $gte: now } }, { dueDate: { $exists: false } }],
-  })
-    .sort({ dueDate: 1, createdAt: 1 })
-    .limit(limit)
-    .lean();
-
-  return tasks.map((t) => ({
-    id: t._id.toString(),
-    title: t.title,
-    priority: t.priority,
-    status: t.status,
-    dueDate: t.dueDate ? t.dueDate.toISOString() : null,
-  }));
-}
-
-// ─── Combined Dashboard ───────────────────────────────────────────────────────
-
-export async function getDashboardData(userId: string): Promise<DashboardData> {
-  const [stats, revenueByMonth, usersByRole, recentActivity, upcomingTasks] =
-    await Promise.all([
-      getDashboardStats(),
-      getRevenueByMonth(),
-      getUsersByRole(),
-      getRecentActivity(5),
-      getUpcomingTasks(userId, 5),
-    ]);
-
-  return {
-    stats,
-    revenueByMonth,
-    usersByRole,
-    recentActivity,
+    paid,
+    paidBefore,
+    customers,
+    customersBefore,
+    openTasks,
+    overdue,
+    monthly,
+    statuses,
+    recentOrders,
     upcomingTasks,
+  ] = await Promise.all([
+    paidOrders(current),
+    paidOrders(previous),
+    newCustomers(current),
+    newCustomers(previous),
+    Task.countDocuments(OPEN_TASKS),
+    Task.countDocuments({ ...OPEN_TASKS, dueDate: { $lt: now } }),
+    paidOrdersByMonth({ from: startOfMonth(now, -12), to: startOfMonth(now) }),
+    Customer.aggregate<{ _id: string; count: number }>([
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Order.find().sort({ createdAt: -1 }).limit(6),
+    Task.find({ ...OPEN_TASKS, dueDate: { $ne: null } })
+      .sort({ dueDate: 1, _id: 1 })
+      .limit(5),
+  ]);
+
+  return {
+    stats: {
+      revenue: { value: paid.revenue, change: change(paid.revenue, paidBefore.revenue) },
+      orders: { value: paid.orders, change: change(paid.orders, paidBefore.orders) },
+      newCustomers: { value: customers, change: change(customers, customersBefore) },
+      openTasks: { value: openTasks, overdue },
+    },
+    revenueByMonth: months.map((month) => ({ month, revenue: monthly.get(month)?.revenue ?? 0 })),
+    customersByStatus: CUSTOMER_STATUSES.flatMap((status) => {
+      const row = statuses.find(({ _id }) => _id === status);
+      return row ? [{ status, count: row.count }] : [];
+    }),
+    recentOrders,
+    upcomingTasks,
+  };
+}
+
+// ─── Analytics ────────────────────────────────────────────────────────────────
+
+/** Full months only, compared with the same number of months before them. */
+export async function getAnalytics(count: number, now = new Date()) {
+  const current = { from: startOfMonth(now, -count), to: startOfMonth(now) };
+  const previous = { from: startOfMonth(now, -2 * count), to: current.from };
+
+  const [
+    monthly,
+    customersMonthly,
+    paid,
+    paidBefore,
+    customers,
+    customersBefore,
+    items,
+    topCustomers,
+  ] = await Promise.all([
+    paidOrdersByMonth(current),
+    Customer.aggregate<{ _id: string; count: number }>([
+      { $match: within(current) },
+      { $group: { _id: byMonth, count: { $sum: 1 } } },
+    ]),
+    paidOrders(current),
+    paidOrders(previous),
+    newCustomers(current),
+    newCustomers(previous),
+    Order.aggregate<{ name: string; revenue: number; orders: number }>([
+      { $match: { status: 'paid', ...within(current) } },
+      { $group: { _id: '$item', revenue: { $sum: '$amount' }, orders: { $sum: 1 } } },
+      { $sort: { revenue: -1, _id: 1 } },
+      { $limit: 6 },
+      { $project: { _id: 0, name: '$_id', revenue: 1, orders: 1 } },
+    ]),
+    Order.aggregate<{ id: string; name: string; revenue: number; orders: number }>([
+      { $match: { status: 'paid', ...within(current) } },
+      {
+        $group: {
+          _id: '$customer.id',
+          name: { $last: '$customer.name' },
+          revenue: { $sum: '$amount' },
+          orders: { $sum: 1 },
+        },
+      },
+      { $sort: { revenue: -1, _id: 1 } },
+      { $limit: 6 },
+      { $project: { _id: 0, id: '$_id', name: 1, revenue: 1, orders: 1 } },
+    ]),
+  ]);
+
+  const customersIn = new Map(customersMonthly.map((row) => [row._id, row.count]));
+  const average = (total: { revenue: number; orders: number }) =>
+    total.orders === 0 ? 0 : Math.round((total.revenue / total.orders) * 100) / 100;
+
+  return {
+    totals: {
+      revenue: { value: paid.revenue, change: change(paid.revenue, paidBefore.revenue) },
+      orders: { value: paid.orders, change: change(paid.orders, paidBefore.orders) },
+      averageOrder: { value: average(paid), change: change(average(paid), average(paidBefore)) },
+      newCustomers: { value: customers, change: change(customers, customersBefore) },
+    },
+    months: lastFullMonths(count, now).map((month) => ({
+      month,
+      revenue: monthly.get(month)?.revenue ?? 0,
+      orders: monthly.get(month)?.orders ?? 0,
+      newCustomers: customersIn.get(month) ?? 0,
+    })),
+    topItems: items,
+    topCustomers,
   };
 }

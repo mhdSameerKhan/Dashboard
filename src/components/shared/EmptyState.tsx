@@ -1,39 +1,26 @@
 import type { ReactNode } from 'react';
-import { Inbox } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Inbox, type LucideIcon } from 'lucide-react';
 
 interface EmptyStateProps {
-  icon?: React.ElementType;
+  icon?: LucideIcon;
   title: string;
   description?: string;
   action?: ReactNode;
-  className?: string;
 }
 
-export function EmptyState({
-  icon: Icon = Inbox,
-  title,
-  description,
-  action,
-  className,
-}: EmptyStateProps) {
+export function EmptyState({ icon: Icon = Inbox, title, description, action }: EmptyStateProps) {
   return (
-    <div
-      className={cn(
-        'flex flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-border p-12 text-center',
-        className
-      )}
-    >
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
-        <Icon className="h-7 w-7 text-muted-foreground" />
+    <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
+      <div className="bg-muted flex size-11 items-center justify-center rounded-full">
+        <Icon className="text-muted-foreground size-5" />
       </div>
-      <div className="space-y-1">
-        <h3 className="text-lg font-semibold">{title}</h3>
+      <div>
+        <h3 className="font-medium">{title}</h3>
         {description && (
-          <p className="max-w-sm text-sm text-muted-foreground">{description}</p>
+          <p className="text-muted-foreground mt-1 max-w-sm text-sm">{description}</p>
         )}
       </div>
-      {action && <div className="mt-2">{action}</div>}
+      {action}
     </div>
   );
 }

@@ -13,21 +13,25 @@ import apiRoutes from './routes/index.js';
 
 const app = express();
 
+// Hosting platforms put one proxy in front of the app. Without this, the rate limit would see
+// every visitor as the same address.
+if (env.isProd) app.set('trust proxy', 1);
+
 // ─── Security Middleware ──────────────────────────────────────────────────────
 
 app.use(helmet());
 app.use(
   cors({
-    origin: env.isDev
-      ? ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:4173']
-      : process.env.CORS_ORIGIN || false,
+    origin: env.isProd
+      ? env.FRONTEND_URL
+      : [env.FRONTEND_URL, 'http://localhost:5173', 'http://localhost:4173'],
     credentials: true,
   })
 );
 
 // ─── Body Parsing ─────────────────────────────────────────────────────────────
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 

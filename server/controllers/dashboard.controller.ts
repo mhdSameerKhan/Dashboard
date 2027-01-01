@@ -1,18 +1,17 @@
-import { Request, Response } from 'express';
-import { catchAsync } from '../utils/catchAsync.js';
+import { getActivity as findActivity } from '../services/activity.service.js';
 import * as dashboardService from '../services/dashboard.service.js';
+import { sendSuccess } from '../utils/ApiResponse.js';
+import { catchAsync } from '../utils/catchAsync.js';
 
-export const getDashboardData = catchAsync(async (req: Request, res: Response) => {
-  // Ensure we have a user ID from the auth middleware
-  const userId = req.user?.id;
-  if (!userId) {
-    return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  }
+export const getDashboard = catchAsync(async (_req, res) => {
+  sendSuccess({ res, data: await dashboardService.getDashboard() });
+});
 
-  const data = await dashboardService.getDashboardData(userId);
+export const getAnalytics = catchAsync(async (req, res) => {
+  const months = req.query.months === '6' ? 6 : 12;
+  sendSuccess({ res, data: await dashboardService.getAnalytics(months) });
+});
 
-  res.status(200).json({
-    status: 'success',
-    data,
-  });
+export const getActivity = catchAsync(async (_req, res) => {
+  sendSuccess({ res, data: { activity: await findActivity() } });
 });

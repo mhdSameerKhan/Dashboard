@@ -8,12 +8,7 @@ import { env } from '../config/env.js';
 // Must be the last middleware. Catches all thrown/next'd errors and sends
 // a structured JSON response matching the frontend's ApiError interface.
 
-export function errorHandler(
-  err: Error,
-  _req: Request,
-  res: Response,
-  _next: NextFunction
-): void {
+export function errorHandler(err: Error, _req: Request, res: Response, _next: NextFunction): void {
   // Default to 500
   let statusCode = 500;
   let message = 'Internal server error';
@@ -39,15 +34,15 @@ export function errorHandler(
   // ── Mongoose Cast Error (invalid ObjectId) ──────────────────────────────
   else if (err instanceof mongoose.Error.CastError) {
     statusCode = 400;
-    message = `Invalid ${err.path}: ${err.value}`;
+    message = `Invalid ${err.path}`;
   }
 
   // ── Mongoose Duplicate Key Error ────────────────────────────────────────
-  else if (err.name === 'MongoServerError' && (err as Record<string, unknown>).code === 11000) {
+  else if (err.name === 'MongoServerError' && (err as { code?: number }).code === 11000) {
     statusCode = 409;
-    const keyValue = (err as Record<string, unknown>).keyValue as Record<string, unknown>;
+    const keyValue = (err as unknown as { keyValue: Record<string, unknown> }).keyValue;
     const field = Object.keys(keyValue)[0];
-    message = `${field} already exists`;
+    message = `This ${field} is already in use`;
     errors = { [field]: [`This ${field} is already in use`] };
   }
 

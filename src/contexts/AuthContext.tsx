@@ -1,152 +1,70 @@
-import { createContext, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { setAccessToken } from '@/api/axios';
-import {
-  loginApi,
-  registerApi,
-  logoutApi,
-  getMeApi,
-  forgotPasswordApi,
-  resetPasswordApi,
-} from '@/api/auth.api';
-import type {
-  AuthState,
-  LoginCredentials,
-  RegisterCredentials,
-  ForgotPasswordCredentials,
-  ResetPasswordCredentials,
-} from '@/types/auth.types';
+import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { authApi } from '@/api';
+import { refreshSession, setAccessToken, setSessionEndHandler } from '@/api/client';
+import type { Session, User } from '@/types';
 
-// ─── Context Value ────────────────────────────────────────────────────────────
-
-interface AuthContextValue extends AuthState {
-  login: (credentials: LoginCredentials) => Promise<void>;
-  register: (credentials: RegisterCredentials) => Promise<void>;
+interface AuthContextValue {
+  user: User | null;
+  /** True until it is known whether the visitor is still signed in from last time. */
+  isLoading: boolean;
+  /** True after "Sign out". The next person then starts fresh instead of on the last page. */
+  hasSignedOut: boolean;
+  login: (input: { email: string; password: string; rememberMe: boolean }) => Promise<void>;
+  register: (input: Parameters<typeof authApi.register>[0]) => Promise<void>;
   logout: () => Promise<void>;
-  forgotPassword: (credentials: ForgotPasswordCredentials) => Promise<string>;
-  resetPassword: (token: string, credentials: ResetPasswordCredentials) => Promise<string>;
+  /** Shows a changed profile everywhere without loading the page again. */
+  setUser: (user: User) => void;
 }
-
-// ─── Context ──────────────────────────────────────────────────────────────────
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-// ─── Provider ─────────────────────────────────────────────────────────────────
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasSignedOut, setHasSignedOut] = useState(false);
 
-interface AuthProviderProps {
-  children: ReactNode;
-}
-
-export function AuthProvider({ children }: AuthProviderProps) {
-  const [state, setState] = useState<AuthState>({
-    user: null,
-    token: null,
-    isAuthenticated: false,
-    isLoading: true,
-  });
-
-  // ─── Bootstrap: Try to restore session on mount ────────────────────────────
-  // Uses the httpOnly refresh cookie to get a new access token + user profile.
+  // The refresh cookie from the last visit, if there is one, brings back the session.
   useEffect(() => {
-    let cancelled = false;
+    let isCurrent = true;
+    setSessionEndHandler(() => setUser(null));
 
-    async function bootstrap() {
-      try {
-        // Try to get the current user — the interceptor will use the refresh
-        // cookie to obtain a new access token if needed.
-        const { user } = await getMeApi();
-
-        if (!cancelled) {
-          setState({
-            user,
-            token: null, // Access token is in memory via setAccessToken
-            isAuthenticated: true,
-            isLoading: false,
-          });
-        }
-      } catch {
-        // No valid session — user needs to log in
-        if (!cancelled) {
-          setAccessToken(null);
-          setState({
-            user: null,
-            token: null,
-            isAuthenticated: false,
-            isLoading: false,
-          });
-        }
-      }
-    }
-
-    bootstrap();
+    refreshSession()
+      .then(() => authApi.me())
+      .then(
+        (answer) => isCurrent && setUser(answer.user),
+        () => undefined
+      )
+      .finally(() => isCurrent && setIsLoading(false));
 
     return () => {
-      cancelled = true;
+      isCurrent = false;
     };
   }, []);
 
-  // ─── Login ─────────────────────────────────────────────────────────────────
+  const start = useCallback((session: Session) => {
+    setAccessToken(session.accessToken);
+    setUser(session.user);
+    setHasSignedOut(false);
+  }, []);
 
-  const login = useCallback(async (credentials: LoginCredentials) => {
-    const { user, accessToken } = await loginApi(credentials);
-
-    setAccessToken(accessToken);
-    setState({
+  const value = useMemo<AuthContextValue>(
+    () => ({
       user,
-      token: accessToken,
-      isAuthenticated: true,
-      isLoading: false,
-    });
-  }, []);
-
-  // ─── Register ──────────────────────────────────────────────────────────────
-
-  const register = useCallback(async (credentials: RegisterCredentials) => {
-    const { user, accessToken } = await registerApi(credentials);
-
-    setAccessToken(accessToken);
-    setState({
-      user,
-      token: accessToken,
-      isAuthenticated: true,
-      isLoading: false,
-    });
-  }, []);
-
-  // ─── Logout ────────────────────────────────────────────────────────────────
-
-  const logout = useCallback(async () => {
-    try {
-      await logoutApi();
-    } catch {
-      // Logout API might fail if token is already expired — that's fine
-    } finally {
-      setAccessToken(null);
-      setState({
-        user: null,
-        token: null,
-        isAuthenticated: false,
-        isLoading: false,
-      });
-    }
-  }, []);
-
-  // ─── Forgot Password ──────────────────────────────────────────────────────
-
-  const forgotPassword = useCallback(async (credentials: ForgotPasswordCredentials) => {
-    return await forgotPasswordApi(credentials);
-  }, []);
-
-  // ─── Reset Password ───────────────────────────────────────────────────────
-
-  const resetPassword = useCallback(async (token: string, credentials: ResetPasswordCredentials) => {
-    return await resetPasswordApi(token, credentials);
-  }, []);
-
-  return (
-    <AuthContext.Provider
-      value={{ ...state, login, register, logout, forgotPassword, resetPassword }}
-    >
-      {children}
-    </AuthContext.Provider>
+      isLoading,
+      hasSignedOut,
+      setUser,
+      login: async (input) => start(await authApi.login(input)),
+      register: async (input) => start(await authApi.register(input)),
+      logout: async () => {
+        // Signing out always works here, even when the server cannot be reached.
+        await authApi.logout().catch(() => undefined);
+        setAccessToken(null);
+        setHasSignedOut(true);
+        setUser(null);
+      },
+    }),
+    [user, isLoading, hasSignedOut, start]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

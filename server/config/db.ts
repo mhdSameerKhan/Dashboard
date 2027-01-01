@@ -6,17 +6,6 @@ import { logger } from '../utils/logger.js';
 
 mongoose.set('strictQuery', true);
 
-// Transform _id → id and remove __v globally
-mongoose.set('toJSON', {
-  virtuals: true,
-  transform: (_doc: mongoose.Document, ret: Record<string, unknown>) => {
-    ret.id = ret._id;
-    delete ret._id;
-    delete ret.__v;
-    return ret;
-  },
-});
-
 // ─── Connection ───────────────────────────────────────────────────────────────
 
 export async function connectDB(): Promise<void> {
@@ -33,7 +22,7 @@ export async function connectDB(): Promise<void> {
     }
 
     // In dev, warn but don't crash — allows server to start for health checks
-    logger.warn('Server starting without database. Auth endpoints will fail.');
+    logger.warn('Server starting without database. Requests that need data will fail.');
   }
 }
 

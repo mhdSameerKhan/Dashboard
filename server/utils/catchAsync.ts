@@ -1,17 +1,10 @@
-import { Request, Response, NextFunction, RequestHandler } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
-// ─── catchAsync ───────────────────────────────────────────────────────────────
-// Wraps async route handlers so unhandled promise rejections propagate to
-// Express's global error handler instead of crashing the process.
-
-type AsyncHandler = (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => Promise<unknown>;
-
-export function catchAsync(fn: AsyncHandler): RequestHandler {
-  return (req: Request, res: Response, next: NextFunction) => {
-    fn(req, res, next).catch(next);
+/** Sends a rejected promise to the error handler, so a route never has to catch for itself. */
+export function catchAsync(
+  handler: (req: Request, res: Response, next: NextFunction) => Promise<unknown>
+): RequestHandler {
+  return (req, res, next) => {
+    handler(req, res, next).catch(next);
   };
 }

@@ -71,3 +71,16 @@ export const resetPasswordSchema = Joi.object({
     'any.required': 'Please confirm your password',
   }),
 });
+
+// ─── Own Profile Schemas ─────────────────────────────────────────────────────
+
+export const profileSchema = Joi.object({
+  firstName: Joi.string().trim().min(1).max(50).required(),
+  lastName: Joi.string().trim().min(1).max(50).required(),
+  email: Joi.string().email().lowercase().trim().required(),
+});
+
+export const changePasswordSchema = Joi.object({
+  currentPassword: Joi.string().required(),
+  password: Joi.string().min(8).max(128).required(),
+});

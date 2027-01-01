@@ -1,11 +1,10 @@
 import morgan from 'morgan';
-import type { StreamEntry } from 'winston';
 import { logger } from '../utils/logger.js';
 
 // ─── Morgan HTTP Logger ───────────────────────────────────────────────────────
 // Pipes HTTP request logs through Winston at the 'http' level.
 
-const stream: StreamEntry = {
+const stream = {
   write: (message: string) => {
     logger.info(message.trim());
   },

@@ -1,84 +1,51 @@
-import { createContext, useCallback, useEffect, useState, type ReactNode } from 'react';
-
-// ─── Types ────────────────────────────────────────────────────────────────────
+import { createContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { STORAGE_KEYS } from '@/config/constants';
 
 export type Theme = 'light' | 'dark' | 'system';
 
 interface ThemeContextValue {
+  /** What the person chose. */
   theme: Theme;
+  /** What is on the screen. */
   resolvedTheme: 'light' | 'dark';
   setTheme: (theme: Theme) => void;
 }
 
-// ─── Context ──────────────────────────────────────────────────────────────────
-
 export const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const STORAGE_KEY = 'crm_theme';
-
-function getSystemTheme(): 'light' | 'dark' {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
+const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
 
 function getStoredTheme(): Theme {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored === 'light' || stored === 'dark' || stored === 'system') {
-    return stored;
-  }
-  return 'system';
+  const stored = localStorage.getItem(STORAGE_KEYS.THEME);
+  return stored === 'light' || stored === 'dark' ? stored : 'system';
 }
 
-// ─── Provider ─────────────────────────────────────────────────────────────────
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [theme, setTheme] = useState<Theme>(getStoredTheme);
+  const [systemIsDark, setSystemIsDark] = useState(prefersDark.matches);
+  const resolvedTheme = theme === 'system' ? (systemIsDark ? 'dark' : 'light') : theme;
 
-interface ThemeProviderProps {
-  children: ReactNode;
-  defaultTheme?: Theme;
-}
-
-export function ThemeProvider({ children, defaultTheme }: ThemeProviderProps) {
-  const [theme, setThemeState] = useState<Theme>(() => defaultTheme ?? getStoredTheme());
-  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
-    theme === 'system' ? getSystemTheme() : theme
-  );
-
-  const applyTheme = useCallback((t: Theme) => {
-    const resolved = t === 'system' ? getSystemTheme() : t;
-    setResolvedTheme(resolved);
-
-    const root = document.documentElement;
-    root.classList.remove('light', 'dark');
-    root.classList.add(resolved);
+  useEffect(() => {
+    const onChange = () => setSystemIsDark(prefersDark.matches);
+    prefersDark.addEventListener('change', onChange);
+    return () => prefersDark.removeEventListener('change', onChange);
   }, []);
 
-  const setTheme = useCallback(
-    (newTheme: Theme) => {
-      setThemeState(newTheme);
-      localStorage.setItem(STORAGE_KEY, newTheme);
-      applyTheme(newTheme);
-    },
-    [applyTheme]
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
+  }, [resolvedTheme]);
+
+  const value = useMemo<ThemeContextValue>(
+    () => ({
+      theme,
+      resolvedTheme,
+      setTheme: (next) => {
+        localStorage.setItem(STORAGE_KEYS.THEME, next);
+        setTheme(next);
+      },
+    }),
+    [theme, resolvedTheme]
   );
 
-  // Apply theme on mount
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme, applyTheme]);
-
-  // Listen for system preference changes when theme is 'system'
-  useEffect(() => {
-    if (theme !== 'system') return;
-
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = () => applyTheme('system');
-    media.addEventListener('change', handler);
-    return () => media.removeEventListener('change', handler);
-  }, [theme, applyTheme]);
-
-  return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

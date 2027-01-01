@@ -7,11 +7,7 @@ export class ApiError extends Error {
   public readonly statusCode: number;
   public readonly errors?: Record<string, string[]>;
 
-  constructor(
-    statusCode: number,
-    message: string,
-    errors?: Record<string, string[]>
-  ) {
+  constructor(statusCode: number, message: string, errors?: Record<string, string[]>) {
     super(message);
     this.statusCode = statusCode;
     this.errors = errors;
@@ -39,8 +35,11 @@ export class ApiError extends Error {
     return new ApiError(HTTP_STATUS.NOT_FOUND, message);
   }
 
-  static conflict(message = 'Resource already exists'): ApiError {
-    return new ApiError(HTTP_STATUS.CONFLICT, message);
+  static conflict(
+    message = 'Resource already exists',
+    errors?: Record<string, string[]>
+  ): ApiError {
+    return new ApiError(HTTP_STATUS.CONFLICT, message, errors);
   }
 
   static internal(message = 'Internal server error'): ApiError {

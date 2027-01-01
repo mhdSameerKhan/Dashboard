@@ -1,74 +1,36 @@
 import mongoose, { Schema } from 'mongoose';
+import { jsonOptions } from '../utils/jsonOptions.js';
 
-// ─── Task Priority / Status ───────────────────────────────────────────────────
-
-export type TaskPriority = 'low' | 'medium' | 'high';
-export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
+export const TASK_STATUSES = ['pending', 'in_progress', 'completed'] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export interface ITask {
-  _id: mongoose.Types.ObjectId;
-  id: string;
   title: string;
-  description?: string;
   priority: TaskPriority;
   status: TaskStatus;
-  dueDate?: Date;
-  assignedTo?: string; // User ID
-  createdBy: string;   // User ID
-  relatedTo?: {
-    type: 'contact' | 'deal' | 'company';
-    id: string;
-    name: string;
-  };
+  dueDate: Date | null;
+  assignee: { id: string; name: string } | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
 const taskSchema = new Schema<ITask>(
   {
-    title: {
-      type: String,
-      required: [true, 'Task title is required'],
-      trim: true,
-      maxlength: [200, 'Title cannot exceed 200 characters'],
-    },
-    description: { type: String, trim: true },
-    priority: {
-      type: String,
-      enum: ['low', 'medium', 'high'],
-      default: 'medium',
-    },
-    status: {
-      type: String,
-      enum: ['pending', 'in_progress', 'completed', 'cancelled'],
-      default: 'pending',
-    },
-    dueDate: { type: Date },
-    assignedTo: { type: String },
-    createdBy: { type: String, required: true },
-    relatedTo: {
-      type: { type: String, enum: ['contact', 'deal', 'company'] },
-      id: { type: String },
-      name: { type: String },
+    title: { type: String, required: true, trim: true, maxlength: 200 },
+    priority: { type: String, enum: TASK_PRIORITIES, default: 'medium' },
+    status: { type: String, enum: TASK_STATUSES, default: 'pending' },
+    dueDate: { type: Date, default: null },
+    assignee: {
+      type: new Schema({ id: String, name: String }, { _id: false, id: false }),
+      default: null,
     },
   },
   { timestamps: true }
 );
 
-// Indexes for dashboard queries
 taskSchema.index({ status: 1, dueDate: 1 });
-taskSchema.index({ assignedTo: 1, status: 1 });
-taskSchema.index({ createdBy: 1, status: 1 });
-taskSchema.index({ createdAt: -1 });
-
-taskSchema.set('toJSON', {
-  virtuals: true,
-  transform: (_doc, ret) => {
-    ret.id = ret._id;
-    delete ret._id;
-    delete ret.__v;
-    return ret;
-  },
-});
+taskSchema.set('toJSON', jsonOptions);
 
 export const Task = mongoose.model<ITask>('Task', taskSchema);

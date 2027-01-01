@@ -1,21 +1,17 @@
-import { Navigate, Outlet } from 'react-router';
-import { useAuth } from '@/hooks/useAuth';
+import { Navigate, Outlet, useLocation } from 'react-router';
+import { PageLoader } from '@/components/shared/PageLoader';
 import { ROUTES } from '@/config/constants';
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import { useAuth } from '@/hooks/useAuth';
 
+/** Lets signed-in people through. Everyone else signs in first and then comes back here. */
 export function ProtectedRoute() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isLoading, hasSignedOut } = useAuth();
+  const { pathname, search } = useLocation();
 
-  if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <LoadingSpinner size="lg" text="Loading..." />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to={ROUTES.LOGIN} replace />;
+  if (isLoading) return <PageLoader />;
+  if (!user) {
+    const state = hasSignedOut ? null : { from: pathname + search };
+    return <Navigate to={ROUTES.LOGIN} replace state={state} />;
   }
 
   return <Outlet />;

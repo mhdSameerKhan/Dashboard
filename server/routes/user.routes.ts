@@ -1,49 +1,32 @@
 import { Router } from 'express';
 import * as userController from '../controllers/user.controller.js';
-import * as userValidators from '../validators/user.validators.js';
-import { validate } from '../middleware/validate.middleware.js';
 import { authenticate, requirePermission } from '../middleware/auth.middleware.js';
+import { validate } from '../middleware/validate.middleware.js';
+import * as schemas from '../validators/user.validators.js';
 
 const router = Router();
-
-// Apply authentication to all user routes
 router.use(authenticate);
 
-// List users
 router.get('/', requirePermission('users:view'), userController.getUsers);
-
-// Get single user
 router.get('/:id', requirePermission('users:view'), userController.getUser);
-
-// Create user
 router.post(
   '/',
-  requirePermission('users:view'), // Assuming users:view + edit handles this, but ideally users:create. We'll use users:view since admin has it.
-  validate(userValidators.createUserSchema),
+  requirePermission('users:create'),
+  validate(schemas.createUserSchema),
   userController.createUser
 );
-
-// Update user (edit details, role, active status)
 router.patch(
   '/:id',
-  requirePermission('users:view'), // Admin only, so users:view is fine for now based on our RBAC config
-  validate(userValidators.updateUserSchema),
+  requirePermission('users:edit'),
+  validate(schemas.updateUserSchema),
   userController.updateUser
 );
-
-// Delete user
-router.delete(
-  '/:id',
-  requirePermission('users:view'),
-  userController.deleteUser
-);
-
-// Admin reset password
+router.delete('/:id', requirePermission('users:delete'), userController.deleteUser);
 router.post(
   '/:id/reset-password',
-  requirePermission('users:view'),
-  validate(userValidators.resetUserPasswordSchema),
+  requirePermission('users:edit'),
+  validate(schemas.resetUserPasswordSchema),
   userController.resetUserPassword
 );
 
-export { router as userRoutes };
+export default router;

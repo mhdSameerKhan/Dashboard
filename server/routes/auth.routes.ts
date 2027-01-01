@@ -1,35 +1,54 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import * as authController from '../controllers/auth.controller.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { authenticate, optionalAuthenticate } from '../middleware/auth.middleware.js';
+import { authenticate } from '../middleware/auth.middleware.js';
 import {
   registerSchema,
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  profileSchema,
+  changePasswordSchema,
 } from '../validators/auth.validators.js';
 
 const router = Router();
 
-// POST /api/auth/register
-router.post('/register', validate(registerSchema), authController.register);
+/** Slows down anyone who tries many passwords. */
+const attempts = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many attempts. Please try again in a few minutes.' },
+});
 
-// POST /api/auth/login
-router.post('/login', validate(loginSchema), authController.login);
-
-// POST /api/auth/refresh-token
+router.post('/register', attempts, validate(registerSchema), authController.register);
+router.post('/login', attempts, validate(loginSchema), authController.login);
 router.post('/refresh-token', authController.refreshToken);
+router.post('/logout', authController.logout);
 
-// POST /api/auth/logout (optionally authenticated — works even if access token is expired)
-router.post('/logout', optionalAuthenticate, authController.logout);
-
-// GET /api/auth/me (protected)
 router.get('/me', authenticate, authController.getMe);
+router.patch('/me', authenticate, validate(profileSchema), authController.updateMe);
+router.post(
+  '/change-password',
+  attempts,
+  authenticate,
+  validate(changePasswordSchema),
+  authController.changePassword
+);
 
-// POST /api/auth/forgot-password
-router.post('/forgot-password', validate(forgotPasswordSchema), authController.forgotPassword);
-
-// POST /api/auth/reset-password/:token
-router.post('/reset-password/:token', validate(resetPasswordSchema), authController.resetPassword);
+router.post(
+  '/forgot-password',
+  attempts,
+  validate(forgotPasswordSchema),
+  authController.forgotPassword
+);
+router.post(
+  '/reset-password/:token',
+  attempts,
+  validate(resetPasswordSchema),
+  authController.resetPassword
+);
 
 export default router;

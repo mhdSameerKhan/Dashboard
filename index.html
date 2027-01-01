@@ -1,11 +1,26 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="CRM — Modern customer relationship management platform" />
-    <title>CRM</title>
+    <meta
+      name="description"
+      content="A dashboard template with customers, orders, tasks, analytics and user roles."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Dashboard</title>
+    <script>
+      // Sets the theme before the first paint, so a dark screen never flashes white.
+      // The key is STORAGE_KEYS.THEME in src/config/constants.ts.
+      (function () {
+        var theme = localStorage.getItem('dashboard_theme');
+        var systemIsDark = matchMedia('(prefers-color-scheme: dark)').matches;
+        if (theme === 'dark' || (theme !== 'light' && systemIsDark)) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

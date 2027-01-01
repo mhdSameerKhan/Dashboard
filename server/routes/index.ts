@@ -1,34 +1,26 @@
 import { Router } from 'express';
-import type { Request, Response } from 'express';
 import authRoutes from './auth.routes.js';
-import { userRoutes } from './user.routes.js';
-import { dashboardRoutes } from './dashboard.routes.js';
+import customerRoutes from './customer.routes.js';
+import dashboardRoutes from './dashboard.routes.js';
+import orderRoutes from './order.routes.js';
+import taskRoutes from './task.routes.js';
+import userRoutes from './user.routes.js';
 
 const router = Router();
 
-// ─── Health Check ─────────────────────────────────────────────────────────────
-
-router.get('/health', (_req: Request, res: Response) => {
+router.get('/health', (_req, res) => {
   res.status(200).json({
     success: true,
     message: 'API is running',
-    data: {
-      uptime: process.uptime(),
-      timestamp: new Date().toISOString(),
-    },
+    data: { uptime: process.uptime(), timestamp: new Date().toISOString() },
   });
 });
 
-// ─── Route Modules ────────────────────────────────────────────────────────────
-
 router.use('/auth', authRoutes);
+router.use('/customers', customerRoutes);
+router.use('/orders', orderRoutes);
+router.use('/tasks', taskRoutes);
 router.use('/users', userRoutes);
-router.use('/dashboard', dashboardRoutes);
-
-// Future modules will be added here:
-// router.use('/contacts', contactRoutes);
-// router.use('/companies', companyRoutes);
-// router.use('/deals', dealRoutes);
-// router.use('/tasks', taskRoutes);
+router.use('/', dashboardRoutes);
 
 export default router;

@@ -4,10 +4,23 @@ import { authenticate, requirePermission } from '../middleware/auth.middleware.j
 
 const router = Router();
 
-// Apply authentication to all dashboard routes
-router.use(authenticate);
+router.get(
+  '/dashboard',
+  authenticate,
+  requirePermission('dashboard:view'),
+  dashboardController.getDashboard
+);
+router.get(
+  '/analytics',
+  authenticate,
+  requirePermission('analytics:view'),
+  dashboardController.getAnalytics
+);
+router.get(
+  '/activity',
+  authenticate,
+  requirePermission('dashboard:view'),
+  dashboardController.getActivity
+);
 
-// Get dashboard data
-router.get('/', requirePermission('dashboard:view'), dashboardController.getDashboardData);
-
-export { router as dashboardRoutes };
+export default router;

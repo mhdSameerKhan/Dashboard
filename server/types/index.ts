@@ -5,6 +5,7 @@ import type { UserRole } from '../constants/index.js';
 // ─── User Document ────────────────────────────────────────────────────────────
 
 export interface IUser extends Document {
+  id: string;
   email: string;
   password: string;
   firstName: string;
@@ -21,17 +22,25 @@ export interface IUser extends Document {
 }
 
 // ─── Authenticated Request ────────────────────────────────────────────────────
-// Extends Express Request to include the authenticated user.
+// `authenticate` puts the signed-in user on every request.
 
-export interface AuthRequest extends Request {
-  user?: IUser;
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      user?: IUser;
+    }
+  }
 }
+
+export type AuthRequest = Request;
 
 // ─── JWT Payload ──────────────────────────────────────────────────────────────
 
 export interface JwtPayload {
   userId: string;
   type: 'access' | 'refresh';
+  rememberMe?: boolean;
   iat?: number;
   exp?: number;
 }

@@ -1,147 +1,96 @@
-import { Bell, LogOut, Moon, Settings, Sun, User } from 'lucide-react';
-import { useAuth } from '@/hooks/useAuth';
-import { usePermissions } from '@/hooks/usePermissions';
-import { useTheme } from '@/hooks/useTheme';
-import { getInitials } from '@/lib/utils';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { useState } from 'react';
+import { Menu, Moon, PanelLeft, Sun } from 'lucide-react';
+import { useLocation } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { IS_DEMO } from '@/config/constants';
+import { isActivePath, NAVIGATION } from '@/config/navigation';
+import { useTheme } from '@/hooks/useTheme';
+import { ActivityMenu } from './ActivityMenu';
+import { NavList } from './NavList';
+import { Brand } from './Sidebar';
+import { UserMenu } from './UserMenu';
 
-// ─── Component ────────────────────────────────────────────────────────────────
-
-export function Navbar() {
-  const { user, logout } = useAuth();
-  const { roleLabel, can } = usePermissions();
-  const { theme, setTheme } = useTheme();
-
-  const fullName = user ? `${user.firstName} ${user.lastName}` : 'User';
-
-  const toggleTheme = () => {
-    if (theme === 'dark') {
-      setTheme('light');
-    } else {
-      setTheme('dark');
-    }
-  };
+function MobileMenu() {
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <TooltipProvider delay={0}>
-      <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-border bg-card/80 px-6 backdrop-blur-md">
-        {/* Left — Breadcrumb placeholder */}
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            Dashboard
-          </h2>
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetTrigger
+        aria-label="Open the menu"
+        render={<Button variant="ghost" size="icon-lg" className="-ml-2 lg:hidden" />}
+      >
+        <Menu />
+      </SheetTrigger>
+      <SheetContent side="left" className="w-72 gap-0">
+        <SheetTitle className="sr-only">Menu</SheetTitle>
+        <div className="flex h-15 shrink-0 items-center border-b px-4">
+          <Brand />
         </div>
+        <NavList onNavigate={() => setIsOpen(false)} />
+      </SheetContent>
+    </Sheet>
+  );
+}
 
-        {/* Right — Actions */}
-        <div className="flex items-center gap-1">
-          {/* Theme Toggle */}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={toggleTheme}
-                  className="h-9 w-9"
-                >
-                  {theme === 'dark' ? (
-                    <Sun className="h-4 w-4" />
-                  ) : (
-                    <Moon className="h-4 w-4" />
-                  )}
-                  <span className="sr-only">Toggle theme</span>
-                </Button>
-              }
-            />
-            <TooltipContent>Toggle theme</TooltipContent>
-          </Tooltip>
+function Breadcrumb() {
+  const { pathname } = useLocation();
 
-          {/* Notifications */}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button variant="ghost" size="icon" className="relative h-9 w-9">
-                  <Bell className="h-4 w-4" />
-                  {/* Notification dot */}
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-destructive" />
-                  <span className="sr-only">Notifications</span>
-                </Button>
-              }
-            />
-            <TooltipContent>Notifications</TooltipContent>
-          </Tooltip>
+  for (const group of NAVIGATION) {
+    const item = group.items.find(({ path }) => isActivePath(path, pathname));
+    if (item) {
+      return (
+        <p className="text-muted-foreground truncate text-sm">
+          <span className="hidden sm:inline">{group.label} / </span>
+          <span className="text-foreground">{item.label}</span>
+        </p>
+      );
+    }
+  }
+  return null;
+}
 
-          {/* User Menu */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  className="relative ml-2 h-9 w-9 rounded-full"
-                >
-                  <Avatar className="h-8 w-8">
-                    <AvatarFallback className="bg-primary/10 text-primary text-xs font-medium">
-                      {getInitials(fullName)}
-                    </AvatarFallback>
-                  </Avatar>
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>
-                <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium">{fullName}</p>
-                  <div className="flex items-center gap-2">
-                    <p className="text-xs text-muted-foreground">{user?.email}</p>
-                  </div>
-                  <Badge variant="secondary" className="w-fit text-[10px] px-1.5 py-0">
-                    {roleLabel}
-                  </Badge>
-                </div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem>
-                <User className="mr-2 h-4 w-4" />
-                Profile
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Bell className="mr-2 h-4 w-4" />
-                Notifications
-              </DropdownMenuItem>
-              {can('settings:view') && (
-                <DropdownMenuItem>
-                  <Settings className="mr-2 h-4 w-4" />
-                  Settings
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={logout}
-                variant="destructive"
-              >
-                <LogOut className="mr-2 h-4 w-4" />
-                Log out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
-    </TooltipProvider>
+interface NavbarProps {
+  isCollapsed: boolean;
+  onToggleSidebar: () => void;
+}
+
+export function Navbar({ isCollapsed, onToggleSidebar }: NavbarProps) {
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === 'dark';
+
+  return (
+    <header className="bg-card/90 sticky top-0 z-30 flex h-15 items-center gap-1 border-b px-4 backdrop-blur-md sm:gap-2 sm:px-6">
+      <MobileMenu />
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        className="text-muted-foreground -ml-2 hidden lg:inline-flex"
+        aria-label={isCollapsed ? 'Make the menu wider' : 'Make the menu smaller'}
+        onClick={onToggleSidebar}
+      >
+        <PanelLeft />
+      </Button>
+      <Breadcrumb />
+
+      <div className="ml-auto flex items-center sm:gap-1">
+        {IS_DEMO && (
+          <Badge variant="secondary" className="mr-1 font-normal">
+            Sample data
+          </Badge>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          aria-label={isDark ? 'Use the light theme' : 'Use the dark theme'}
+          onClick={() => setTheme(isDark ? 'light' : 'dark')}
+        >
+          {isDark ? <Sun /> : <Moon />}
+        </Button>
+        <ActivityMenu />
+        <UserMenu />
+      </div>
+    </header>
   );
 }

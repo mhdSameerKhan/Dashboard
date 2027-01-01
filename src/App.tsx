@@ -1,15 +1,19 @@
-import { ThemeProvider } from '@/providers/ThemeProvider';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { ThemeProvider } from '@/providers/ThemeProvider';
 import { AppRouter } from '@/routes/AppRouter';
 
-function App() {
+export default function App() {
   return (
-    <ThemeProvider defaultTheme="system">
-      <AuthProvider>
-        <AppRouter />
-      </AuthProvider>
+    <ThemeProvider>
+      <TooltipProvider delay={300}>
+        <Toaster>
+          <AuthProvider>
+            <AppRouter />
+          </AuthProvider>
+        </Toaster>
+      </TooltipProvider>
     </ThemeProvider>
   );
 }
-
-export default App;

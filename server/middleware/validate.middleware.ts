@@ -8,12 +8,14 @@ import { ApiError } from '../utils/ApiError.js';
 
 export function validate(schema: ObjectSchema) {
   return (req: Request, _res: Response, next: NextFunction): void => {
-    const { error } = schema.validate(req.body, {
+    const { error, value } = schema.validate(req.body ?? {}, {
       abortEarly: false,
       stripUnknown: true,
     });
 
     if (!error) {
+      // Pass on the cleaned values, so unknown fields never reach a service.
+      req.body = value;
       return next();
     }
 

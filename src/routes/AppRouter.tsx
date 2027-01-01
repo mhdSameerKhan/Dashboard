@@ -1,95 +1,88 @@
-import { createBrowserRouter, RouterProvider } from 'react-router';
+import type { ComponentType } from 'react';
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
-import { ProtectedRoute } from './ProtectedRoute';
-import { RoleRoute } from './RoleRoute';
-import Dashboard from '@/pages/Dashboard';
+import { PageLoader } from '@/components/shared/PageLoader';
+import { IS_DEMO, ROUTES } from '@/config/constants';
+import type { Permission } from '@/config/permissions';
 import Login from '@/pages/Login';
-import Register from '@/pages/Register';
-import ForgotPassword from '@/pages/ForgotPassword';
-import ResetPassword from '@/pages/ResetPassword';
-import Unauthorized from '@/pages/Unauthorized';
 import NotFound from '@/pages/NotFound';
-import Users from '@/pages/Users';
-import CustomersList from '@/pages/customers/CustomersList';
-import CustomerProfile from '@/pages/customers/CustomerProfile';
+import RouteError from '@/pages/RouteError';
+import { PermissionRoute } from './PermissionRoute';
+import { ProtectedRoute } from './ProtectedRoute';
 
-// ─── Route Configuration ─────────────────────────────────────────────────────
+/** Loads the code of a page when it is opened for the first time. */
+const page = (path: string, load: () => Promise<{ default: ComponentType }>): RouteObject => ({
+  path,
+  lazy: async () => ({ Component: (await load()).default }),
+});
+
+const guarded = (permission: Permission, ...children: RouteObject[]): RouteObject => ({
+  element: <PermissionRoute permission={permission} />,
+  children,
+});
+
+// The sample accounts have no passwords, so these pages only exist with a real server.
+const accountPages: RouteObject[] = IS_DEMO
+  ? []
+  : [
+      page(ROUTES.REGISTER, () => import('@/pages/Register')),
+      page(ROUTES.FORGOT_PASSWORD, () => import('@/pages/ForgotPassword')),
+      page(ROUTES.RESET_PASSWORD, () => import('@/pages/ResetPassword')),
+    ];
 
 const router = createBrowserRouter([
-  // Auth routes (no sidebar/navbar)
   {
-    element: <AuthLayout />,
-    children: [
-      { path: '/login', element: <Login /> },
-      { path: '/register', element: <Register /> },
-      { path: '/forgot-password', element: <ForgotPassword /> },
-      { path: '/reset-password/:token', element: <ResetPassword /> },
-    ],
-  },
-
-  // Protected app routes (sidebar + navbar)
-  {
-    element: <ProtectedRoute />,
+    errorElement: <RouteError />,
+    HydrateFallback: PageLoader,
     children: [
       {
-        element: <AppLayout />,
+        element: <AuthLayout />,
+        children: [{ path: ROUTES.LOGIN, element: <Login /> }, ...accountPages],
+      },
+      {
+        element: <ProtectedRoute />,
         children: [
-          // ── Accessible to all authenticated users ────────────────────
-          { index: true, element: <Dashboard /> },
-          { path: '/unauthorized', element: <Unauthorized /> },
-
-          // ── Customers (Contacts) — requires contacts:view ────────────
           {
-            element: <RoleRoute permissions={['contacts:view']} />,
+            element: <AppLayout />,
             children: [
-              { path: '/customers', element: <CustomersList /> },
-              { path: '/customers/:id', element: <CustomerProfile /> },
-            ],
-          },
-
-          // Future routes — all roles with companies:view can access
-          // { path: '/companies', element: <Companies /> },
-
-          // Future routes — all roles with deals:view can access
-          // { path: '/deals', element: <Deals /> },
-
-          // Future routes — all roles with tasks:view can access
-          // { path: '/tasks', element: <Tasks /> },
-
-          // ── Analytics — requires analytics:view ──────────────────────
-          // {
-          //   element: <RoleRoute permissions={['analytics:view']} />,
-          //   children: [
-          //     { path: '/analytics', element: <Analytics /> },
-          //   ],
-          // },
-
-          // ── Settings — requires settings:view ────────────────────────
-          // {
-          //   element: <RoleRoute permissions={['settings:view']} />,
-          //   children: [
-          //     { path: '/settings', element: <Settings /> },
-          //   ],
-          // },
-
-          // ── User Management — admin only ─────────────────────────────
-          {
-            element: <RoleRoute permissions={['users:view']} />,
-            children: [
-              { path: '/users', element: <Users /> },
+              guarded(
+                'dashboard:view',
+                page(ROUTES.DASHBOARD, () => import('@/pages/Dashboard'))
+              ),
+              guarded(
+                'analytics:view',
+                page(ROUTES.ANALYTICS, () => import('@/pages/Analytics'))
+              ),
+              guarded(
+                'customers:view',
+                page(ROUTES.CUSTOMERS, () => import('@/pages/Customers')),
+                page(`${ROUTES.CUSTOMERS}/:id`, () => import('@/pages/CustomerProfile'))
+              ),
+              guarded(
+                'orders:view',
+                page(ROUTES.ORDERS, () => import('@/pages/Orders'))
+              ),
+              guarded(
+                'tasks:view',
+                page(ROUTES.TASKS, () => import('@/pages/Tasks'))
+              ),
+              guarded(
+                'users:view',
+                page(ROUTES.USERS, () => import('@/pages/Users'))
+              ),
+              guarded(
+                'settings:view',
+                page(ROUTES.SETTINGS, () => import('@/pages/Settings'))
+              ),
             ],
           },
         ],
       },
+      { path: '*', element: <NotFound /> },
     ],
   },
-
-  // 404
-  { path: '*', element: <NotFound /> },
 ]);
-
-// ─── Component ────────────────────────────────────────────────────────────────
 
 export function AppRouter() {
   return <RouterProvider router={router} />;
